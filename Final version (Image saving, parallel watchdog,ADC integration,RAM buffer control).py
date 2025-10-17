@@ -16,21 +16,21 @@ os.chdir(FILEPATH)
 
 
 # ================= USER CONFIG =================
-NUM_IMAGES = 5000             # total images to capture
-QUEUE_MAXSIZE = 5000          # RAM buffer (frames)
-WATCHDOG_INTERVAL = 2.0       # seconds
-PIXEL_FORMAT = "Mono8"        # or "Mono12", "BayerRG8", etc.
-EXPOSURE_TIME = 60            # Exposure time (µs)
-FPS_TARGET = 1040.0           # desired FPS
-IMAGE_WIDTH = 320              # ROI width
+NUM_IMAGES = 5000               # total images to capture
+QUEUE_MAXSIZE = 500             # RAM buffer (frames)
+WATCHDOG_INTERVAL = 2.0         # seconds
+PIXEL_FORMAT = "Mono8"          # or "Mono12", "BayerRG8", etc.
+EXPOSURE_TIME = 60              # Exposure time (µs)
+FPS_TARGET = 1040.0             # desired FPS
+IMAGE_WIDTH = 320               # ROI width
 IMAGE_HEIGHT = 512              # ROI height
 OFFSET_X = 0
 OFFSET_Y = 0
-SAVE_FORMAT = ".tiff"         # output file format
-SAVE_DIR_BASE = "IMAGES"      # base output directory
+SAVE_FORMAT = ".npy"            # output file format
+SAVE_DIR_BASE = "IMAGES"        # base output directory
 FOLDER_NAME = "CAPTURE"
 FILE_NAME = "frame"
-SHOW_WARNINGS = True          # print warnings if queue >80%
+SHOW_WARNINGS = True            # print warnings if queue >80%
 BASE_FILENAME_DATA = "data with images.dat"       # Base filename for data file
 # =================================================
 #GET UNIQUE FILENAME FOR DATA FILE
@@ -126,15 +126,37 @@ start_time = time.time()
 frames_captured = 0
 
 # ========== THREAD 1: Saver Thread ==========
+# def saver_thread():
+#     while not stop_event.is_set() or not frame_queue.empty():
+#         try:
+#             idx, frame, frame_id = frame_queue.get(timeout=0.1)
+#         except queue.Empty:
+#             continue
+#         filename = os.path.join(save_dir, f"{FILE_NAME}_{idx:06d}{SAVE_FORMAT}")
+#         cv2.imwrite(filename, frame)
+#         frame_queue.task_done()
+
 def saver_thread():
     while not stop_event.is_set() or not frame_queue.empty():
         try:
             idx, frame, frame_id = frame_queue.get(timeout=0.1)
         except queue.Empty:
             continue
-        filename = os.path.join(save_dir, f"{FILE_NAME}_{idx:06d}{SAVE_FORMAT}")
-        cv2.imwrite(filename, frame)
+
+        if SAVE_FORMAT.lower() in [".png", ".tiff", ".tif", ".bmp", ".jpg"]:
+            filename = os.path.join(save_dir, f"frame_{idx:06d}{SAVE_FORMAT}")
+            cv2.imwrite(filename, frame)
+        elif SAVE_FORMAT.lower() == ".npy":
+            np.save(os.path.join(save_dir, f"frame_{idx:06d}.npy"), frame)
+        elif SAVE_FORMAT.lower() == ".raw":
+            frame.tofile(f"frame_{idx:06d}")  # Fastest possible raw write    
+        else:
+            # Fallback: Save as .npy to ensure data isn’t lost
+            print(f"[WARNING] Unsupported format '{SAVE_FORMAT}'. Saving as .npy instead.")
+            np.save(os.path.join(save_dir, f"frame_{idx:06d}.npy"), frame)
+            
         frame_queue.task_done()
+
 
 # ========== THREAD 2: Watchdog + FPS Monitor ==========
 def watchdog_thread():
@@ -151,7 +173,7 @@ def watchdog_thread():
 
         used = frame_queue.qsize()
         perc = 100.0 * used / frame_queue.maxsize
-        print(f"[WATCHDOG] Queue: {used}/{frame_queue.maxsize} ({perc:.1f}%) | Live FPS: {live_fps:.1f}",end='\r',flush = True)
+        print(f"[WATCHDOG] Progress: {current_count} / {NUM_IMAGES} Queue: {used}/{frame_queue.maxsize} ({perc:.1f}%) | Live FPS: {live_fps:.1f}",end="\r",flush=True)
         if SHOW_WARNINGS and perc > 80:
             print("[WARNING] Queue >80% full – disk may be lagging.")
 
@@ -272,7 +294,7 @@ except KeyboardInterrupt:
     pyautogui.press('esc')
     time.sleep(1)
     pyautogui.press('esc')
-    print("Waited for 1 second.")
+    print("Waited for 1 second before stopping ADC.")
     process.terminate()                  # Wait for 5 seconds to ensure .exe stops
 
 except FileNotFoundError:

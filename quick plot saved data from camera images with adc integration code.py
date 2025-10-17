@@ -33,7 +33,7 @@ def read_data(path, nchannels=2, subsampling=1, plot=False, memmap=True, dtype='
     return content_dict
 
 
-data=read_data("E:\\lakshya codes\\DAQ trial\\output_1.dat",nchannels=1)
+data=read_data("E:\\lakshya codes\\DAQ trial\\data with images_1.dat",nchannels=1)
 signal = data["channel_1"][0:5000000]
 
 
