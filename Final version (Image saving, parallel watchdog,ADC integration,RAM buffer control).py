@@ -16,8 +16,8 @@ os.chdir(FILEPATH)
 
 
 # ================= USER CONFIG =================
-NUM_IMAGES = 5000               # total images to capture
-QUEUE_MAXSIZE = 500             # RAM buffer (frames)
+NUM_IMAGES = 10000              # total images to capture
+QUEUE_MAXSIZE = 10000           # RAM buffer (frames)
 WATCHDOG_INTERVAL = 2.0         # seconds
 PIXEL_FORMAT = "Mono8"          # or "Mono12", "BayerRG8", etc.
 EXPOSURE_TIME = 60              # Exposure time (µs)
@@ -31,7 +31,7 @@ SAVE_DIR_BASE = "IMAGES"        # base output directory
 FOLDER_NAME = "CAPTURE"
 FILE_NAME = "frame"
 SHOW_WARNINGS = True            # print warnings if queue >80%
-BASE_FILENAME_DATA = "data with images.dat"       # Base filename for data file
+BASE_FILENAME_DATA = "data 2sec delay.dat"       # Base filename for data file
 # =================================================
 #GET UNIQUE FILENAME FOR DATA FILE
 
@@ -254,13 +254,14 @@ t_watchdog = threading.Thread(target=watchdog_thread, daemon=True)
 t_saver.start()
 t_watchdog.start()
 
-camera.StartGrabbing(pylon.GrabStrategy_OneByOne)
+# camera.StartGrabbing(pylon.GrabStrategy_OneByOne)
 print("[INFO] Acquisition started...")
 
 try:
     process = subprocess.Popen([exe_path])    # Start the .exe file (non-blocking) (start data recording)
-    # time.sleep(1)                           # Short delay to ensure .exe starts
+    time.sleep(3)                           # Short delay to ensure .exe starts befor grabbing
     start_time = time.time()                  # Start time for duration tracking
+    camera.StartGrabbing(pylon.GrabStrategy_OneByOne)
 
     # ===== CAMERA RECORDING LOOP =====
     while camera.IsGrabbing() and frames_captured < NUM_IMAGES:
@@ -281,18 +282,19 @@ try:
 
         grabResult.Release()
     
+    camera.StopGrabbing()
     time.sleep(1)
     # Press ESC key
     pyautogui.press('esc')
     print("Waited for 1 second.")
-    process.terminate()                  # Wait for 5 seconds to ensure .exe stops
+    process.terminate()                  # Wait for 1 seconds to ensure .exe stops
 
 except KeyboardInterrupt:
     print("[INFO] Interrupted by user.")
     time.sleep(1)
     # Press ESC key
     pyautogui.press('esc')
-    time.sleep(1)
+    time.sleep(2)
     pyautogui.press('esc')
     print("Waited for 1 second before stopping ADC.")
     process.terminate()                  # Wait for 5 seconds to ensure .exe stops
@@ -304,7 +306,7 @@ except Exception as e:
 
 finally:
     stop_event.set()
-    camera.StopGrabbing()
+    grabResult.Release()
     camera.Close()
     frame_queue.join()  # Wait until all frames saved
 
@@ -317,7 +319,9 @@ os.chdir(FILEPATH)
 oldname = "output_1.dat"
 os.rename(oldname,OUTPUT_FILENAME_DATA)
 
+
 print("\n========== FINAL REPORT ==========")
+print(f"[INFO] Data file saved as: {OUTPUT_FILENAME_DATA}")
 print(f"Frames captured: {frames_captured}")
 print(f"Total time: {duration:.2f} s")
 print(f"Average FPS: {fps_measured:.2f}")

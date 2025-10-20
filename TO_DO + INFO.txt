@@ -1,0 +1,17 @@
+[INFO]
+
+1. camera live display with saving option.py = code to see camera images live and saving at the same time
+2. plot first second of DAQ trigger and calculate FPS.py = plot trigger signal from DAQ
+3. save_call.py = copy of Final version, made to try calling it from outside without affecting final version
+4. interactive live display.py = live display of camera, thats it.
+5. convert npy to images.py = cpnvert npy files to image file of ones choice. option to delete or noyt delete npy files
+6. final version.py = save n images with trigger data.
+7. camera with ram buffer and warnings.py  = only saves images from camera
+
+[TO-DO] 20 oct 2025 
+camera live display with saving option.py 
+
+1. trigger timing and saving timing does not match. less images than trigger signals.
+2. give more control - saving folder, num images, FPS, exposure time, image dimention, saving format, filename, data file name,
+3. blue background looks bad. better color?
+

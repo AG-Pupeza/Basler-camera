@@ -10,7 +10,7 @@ from collections import deque
 ROOT_DIR = "E:\\lakshya codes\\DAQ trial"       # Folder to search for .npy files (recursively)
 OUTPUT_FORMAT = ".tiff"       # Choose: ".tiff", ".png", ".bmp", ".jpg"
 USE_PIL = False               # True -> use Pillow, False -> use OpenCV
-DELETE_AFTER_CONVERT = True  # True -> delete .npy after successful conversion
+DELETE_AFTER_CONVERT = False  # True -> delete .npy after successful conversion
 SPEED_UPDATE_INTERVAL = 1.0   # Seconds between speed updates
 # =================================
 
