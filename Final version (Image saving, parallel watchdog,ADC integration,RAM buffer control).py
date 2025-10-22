@@ -67,6 +67,8 @@ camera.AcquisitionMode.SetValue("Continuous")
 camera.TriggerMode.SetValue("Off")                        # Free-run
 camera.ExposureAuto.SetValue("Off")                       # Stable exposure timing
 camera.PixelFormat.SetValue(PIXEL_FORMAT)
+camera.SensorReadoutMode.SetValue("Fast")
+
 try: camera.StreamBufferHandlingMode.SetValue("OldestFirst")
 except: pass
 camera.DeviceLinkThroughputLimitMode.SetValue("Off")      # Max throughput

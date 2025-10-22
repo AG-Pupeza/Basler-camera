@@ -15,3 +15,22 @@ camera live display with saving option.py
 2. give more control - saving folder, num images, FPS, exposure time, image dimention, saving format, filename, data file name,
 3. blue background looks bad. better color?
 
+
+data of issues = 
+
+with queue size = 10000
+1. daq rate = 10000 , queue fill up after, never in 100 seconds
+2. daq rate = 1000000, queue fill up after, never in 100 seconds, ram usage 
+3. daq rate = 10000000, queue fill up after, never in 100 seconds, ram usage 18 gb max  
+4. daq rate = 10000000, queue fill up after , 105 seconds , ram usage about 21 gbs, fps reduced to 900
+5. daq rate = 1000000, queue fill up after , never in 300 seconds , in between queue filled up to 30 percent but went back to below 2 percent
+
+with queue size = 50000
+1. daq rate = 10000000, queue fill up after, 5 percent queue full after 80 seconds, 10 percent in 175 seconds 
+   ,20 percent in 210 seconds, 30 percent in 240 seconds, 50 percent in 280 seconds, 60 percent in 305 seconds
+
+   after 200 seconds FPS reduced to 600. Ram usage at 32 gbs. DAQ data only got transferred after python code was quitted.
+   Seems like DAQ data is the culprit for filling up ram too fast. 10.2 GB of data file saved., camera data 180 gbs
+
+
+

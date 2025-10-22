@@ -9,7 +9,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.signal import find_peaks
 
-data_path = "E:\\lakshya codes\\DAQ trial\\output_1.dat"
+data_path = "E:\\lakshya codes\\DAQ trial\\2 min data.dat"
 
 # import h5py
 
@@ -35,7 +35,7 @@ def read_data(path, nchannels=2, subsampling=1, plot=False, memmap=True, dtype='
 
 
 data=read_data(data_path,nchannels=1)
-signal = data["channel_1"]   #first second data assuming 10MHz sampling rate
+signal = data["channel_1"]   #one second data assuming 10MHz sampling rate
 
 
 signal = signal - np.mean(signal)

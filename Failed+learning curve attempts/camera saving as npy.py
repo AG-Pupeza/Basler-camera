@@ -3,23 +3,36 @@ from datetime import datetime
 import cv2
 import numpy as np
 from pypylon import pylon
+import gc
+import psutil, os
+
 
 # ================= USER CONFIG =================
-NUM_IMAGES = 5000             # total images to capture
-QUEUE_MAXSIZE = 5000           # RAM buffer (frames)
+NUM_IMAGES = 210000             # total images to capture
+QUEUE_MAXSIZE = 50000           # RAM buffer (frames)
 WATCHDOG_INTERVAL = 2.0       # seconds
+EXPOSURE_TIME = 60              # Exposure time (µs)
 PIXEL_FORMAT = "Mono8"        # or "Mono12", "BayerRG8", etc.
 FPS_TARGET = 1040.0           # desired FPS
 SAVE_FORMAT = ".npy"         # output file format npy,tiff, png .jpg,raw etc. default is npy
+BATCH_SIZE = 50
 SAVE_DIR_BASE = "recordings"  # base output directory
 SHOW_WARNINGS = True          # print warnings if queue >80%
+IMAGE_WIDTH = 320               # ROI width
+IMAGE_HEIGHT = 512              # ROI height
+OFFSET_X = 0
+OFFSET_Y = 0
 # =================================================
 
 # === Setup output directory ===
 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-save_dir = os.path.join(SAVE_DIR_BASE, f"session_{timestamp}")
-os.makedirs(save_dir, exist_ok=True)
-print(f"[INFO] Saving {NUM_IMAGES} images to: {save_dir}")
+SAVE_DIR = os.path.join(SAVE_DIR_BASE, f"session_{timestamp}")
+os.makedirs(SAVE_DIR, exist_ok=True)
+print(f"[INFO] Saving {NUM_IMAGES} images to: {SAVE_DIR}")
+
+
+
+
 
 # === Initialize camera ===
 camera = pylon.InstantCamera(pylon.TlFactory.GetInstance().CreateFirstDevice())
@@ -30,6 +43,8 @@ camera.AcquisitionMode.SetValue("Continuous")
 camera.TriggerMode.SetValue("Off")                        # Free-run
 camera.ExposureAuto.SetValue("Off")                       # Stable exposure timing
 camera.PixelFormat.SetValue(PIXEL_FORMAT)
+camera.SensorReadoutMode.SetValue("Fast")
+
 try: camera.StreamBufferHandlingMode.SetValue("OldestFirst")
 except: pass
 camera.DeviceLinkThroughputLimitMode.SetValue("Off")      # Max throughput
@@ -40,14 +55,49 @@ try:
 except Exception:
     pass
 
+# === Exposure & acquisition setup ===
+camera.ExposureAuto.SetValue("Off")
+camera.ExposureTime.SetValue(EXPOSURE_TIME)
+
+# Ensure ROI fits within limits
+max_w, max_h = camera.Width.Max, camera.Height.Max
+image_width = min(IMAGE_WIDTH, max_w)
+image_height = min(IMAGE_HEIGHT, max_h)
+camera.Width.SetValue(image_width)
+camera.Height.SetValue(image_height)
+camera.OffsetX.SetValue(OFFSET_X)
+camera.OffsetY.SetValue(OFFSET_Y)
+print(f"[INFO] ROI: {image_width}x{image_height}")
+
+
+# === Configure trigger output (Line3 = ExposureActive) (DATA SAVED BY DAQ CARD) ===
+try:
+    camera.LineSelector.SetValue("Line3")
+    camera.LineMode.SetValue("Output")
+    camera.LineSource.SetValue("ExposureActive")
+    print("[INFO] Line3 configured as ExposureActive output.")
+except Exception:
+    print("[WARNING] Could not configure Line3 trigger output.")
+
+
+
 camera.MaxNumBuffer = 99999
 # camera.GevStreamChannelSelector.SetValue("StreamChannel0")
 # camera.GevStreamChannelMode.SetValue("Auto")
 
-# --- Prepare converter ---
+
+# === Image converter ===
 converter = pylon.ImageFormatConverter()
-converter.OutputPixelFormat = pylon.PixelType_Mono8
+if "12" in PIXEL_FORMAT or "10" in PIXEL_FORMAT:
+    converter.OutputPixelFormat = pylon.PixelType_Mono16
+else:
+    converter.OutputPixelFormat = pylon.PixelType_Mono8
 converter.OutputBitAlignment = pylon.OutputBitAlignment_MsbAligned
+
+
+
+
+
 
 # === Thread communication ===
 frame_queue = queue.Queue(maxsize=QUEUE_MAXSIZE)
@@ -59,27 +109,81 @@ start_time = time.time()
 frames_captured = 0
 
 # ========== THREAD 1: Saver Thread ==========
+
+# def saver_thread(frame_queue, stop_event, total_frames):
+#     """Saver thread to write frames in batches as .npy files."""
+#     batch = []
+#     batch_index = 0
+#     saved_count = 0
+#     t_last_log = time.time()
+
+#     print(f"[Saver] Batch saving started — batch size: {BATCH_SIZE}")
+
+#     while not stop_event.is_set() or not frame_queue.empty():
+#         try:
+#             # Get next frame from queue
+#             idx, frame, frame_id = frame_queue.get(timeout=0.1)
+#         except queue.Empty:
+#             continue
+
+#         batch.append(frame)
+        
+
+#         # When batch full, save it
+#         if len(batch) >= BATCH_SIZE:
+#             filename = os.path.join(SAVE_DIR, f"batch_{batch_index:05d}.npy")
+#             np.save(filename, np.array(batch, dtype=np.uint8))  # write as a 3D array
+#             batch.clear()
+#             batch_index += 1
+#             saved_count += BATCH_SIZE
+
+#             # periodic log
+#             if time.time() - t_last_log > 1.0:
+#                 print(f"[Saver] Saved {saved_count}/{total_frames} frames "
+#                       f"({batch_index} batches, queue={frame_queue.qsize()})")
+#                 t_last_log = time.time()
+
+#     # Save any remaining frames
+#     if len(batch) > 0:
+#         filename = os.path.join(SAVE_DIR, f"batch_{batch_index:05d}.npy")
+#         np.save(filename, np.array(batch, dtype=np.uint8))
+#         saved_count += len(batch)
+#         print(f"[Saver] Final partial batch saved ({len(batch)} frames).")
+
+#     frame_queue.task_done()
+
+#     print(f"[Saver] Finished saving {saved_count} frames total.")
+
+
+
+
+
+
+
+
+
 def saver_thread():
-    while not stop_event.is_set() or not frame_queue.empty():
-        try:
-            idx, frame, frame_id = frame_queue.get(timeout=0.1)
-        except queue.Empty:
-            continue
+   while not stop_event.is_set() or not frame_queue.empty():
+       try:
+           idx, frame, frame_id = frame_queue.get(timeout=0.1)
+       except queue.Empty:
+           continue
 
-        if SAVE_FORMAT.lower() in [".png", ".tiff", ".tif", ".bmp", ".jpg"]:
-            filename = os.path.join(save_dir, f"frame_{idx:06d}{SAVE_FORMAT}")
-            cv2.imwrite(filename, frame)
-        elif SAVE_FORMAT.lower() == ".npy":
-            np.save(os.path.join(save_dir, f"frame_{idx:06d}.npy"), frame)
-        elif SAVE_FORMAT.lower() == ".raw":
-            frame.tofile(f"frame_{idx:06d}")  # Fastest possible raw write    
-        else:
-            # Fallback: Save as .npy to ensure data isn’t lost
-            print(f"[WARNING] Unsupported format '{SAVE_FORMAT}'. Saving as .npy instead.")
-            np.save(os.path.join(save_dir, f"frame_{idx:06d}.npy"), frame)
+       if SAVE_FORMAT.lower() in [".png", ".tiff", ".tif", ".bmp", ".jpg"]:
+           filename = os.path.join(SAVE_DIR, f"frame_{idx:06d}{SAVE_FORMAT}")
+           cv2.imwrite(filename, frame)
+       elif SAVE_FORMAT.lower() == ".npy":
+           np.save(os.path.join(SAVE_DIR, f"frame_{idx:06d}.npy"), frame)
+       elif SAVE_FORMAT.lower() == ".raw":
+           frame.tofile(f"frame_{idx:06d}")  # Fastest possible raw write  
+       
+       else:
+           # Fallback: Save as .npy to ensure data isn’t lost
+           print(f"[WARNING] Unsupported format '{SAVE_FORMAT}'. Saving as .npy instead.")
+           np.save(os.path.join(SAVE_DIR, f"frame_{idx:06d}.npy"), frame)
 
 
-        frame_queue.task_done()
+       frame_queue.task_done()
 
 # ========== THREAD 2: Watchdog + FPS Monitor ==========
 def watchdog_thread():
@@ -93,6 +197,7 @@ def watchdog_thread():
         live_fps = (current_count - last_count) / dt if dt > 0 else 0
         last_count = current_count
         last_time = time.time()
+        gc.collect()
 
         used = frame_queue.qsize()
         perc = 100.0 * used / frame_queue.maxsize
@@ -145,5 +250,5 @@ print("\n========== FINAL REPORT ==========")
 print(f"Frames captured: {frames_captured}")
 print(f"Total time: {duration:.2f} s")
 print(f"Average FPS: {fps_measured:.2f}")
-print(f"Saved to: {save_dir}")
+print(f"Saved to: {SAVE_DIR}")
 print("===================================")

@@ -7,7 +7,7 @@ from PIL import Image
 from collections import deque
 
 # ========== USER CONFIG ==========
-ROOT_DIR = "E:\\lakshya codes\\DAQ trial"       # Folder to search for .npy files (recursively)
+ROOT_DIR = "E:\\lakshya codes\\DAQ trial\\IMAGES\\CAPTURE_20251021_165635"       # Folder to search for .npy files (recursively)
 OUTPUT_FORMAT = ".tiff"       # Choose: ".tiff", ".png", ".bmp", ".jpg"
 USE_PIL = False               # True -> use Pillow, False -> use OpenCV
 DELETE_AFTER_CONVERT = False  # True -> delete .npy after successful conversion

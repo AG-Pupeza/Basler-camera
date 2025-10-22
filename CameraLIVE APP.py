@@ -31,8 +31,8 @@ pyautogui.FAILSAFE = False
 
 # ================= USER CONFIG (edit as required) =================
 FILEPATH = r"E:\lakshya codes\DAQ trial"   # working directory where GageStream2Disk.exe resides
-NUM_IMAGES = 5000
-QUEUE_MAXSIZE = 10000
+NUM_IMAGES = 500000
+QUEUE_MAXSIZE = 50000
 WATCHDOG_INTERVAL = 2.0
 PIXEL_FORMAT = "Mono8"
 EXPOSURE_TIME = 60        # µs
@@ -48,8 +48,9 @@ FILE_NAME_PREFIX = "frame"
 SHOW_WARNINGS = True
 DAQ_EXE = "GageStream2Disk.exe"   # your DAQ executable name
 DAQ_INI = "Stream2Disk.ini"
-BASE_FILENAME_DATA = "data 2sec delay.dat"
+BASE_FILENAME_DATA = "Trigger data_10000_96 sec.dat"
 # =================================================================
+
 
 # change working dir
 try:
@@ -60,18 +61,24 @@ except Exception as e:
 
 # -------- Redirect stdout to Tkinter Text widget --------
 class TextRedirector(io.StringIO):
-    """Redirects print() output to a Tkinter Text widget."""
+    """Redirects print() output to a Tkinter Text widget and keeps a copy."""
     def __init__(self, text_widget):
         super().__init__()
         self.text_widget = text_widget
+        self.copied_text = ""
 
     def write(self, s):
-        self.text_widget.insert(tk.END, s)
-        self.text_widget.see(tk.END)  # Auto-scroll
+        self.text_widget.insert("end", s)
+        self.text_widget.see("end")
         self.text_widget.update_idletasks()
+        self.copied_text += s  # keep a local copy too
 
     def flush(self):
-        pass  # For compatibility
+        pass
+
+    def get_text(self):
+        return self.copied_text
+
         
 # Helper: unique filename generator
 def get_unique_filename(filename):
@@ -182,6 +189,7 @@ def configure_camera(camera):
     camera.AcquisitionMode.SetValue("Continuous")
     camera.TriggerMode.SetValue("Off")
     camera.ExposureAuto.SetValue("Off")
+    camera.SensorReadoutMode.SetValue("Fast")
     try:
         camera.PixelFormat.SetValue(PIXEL_FORMAT)
     except Exception:
@@ -294,7 +302,7 @@ class BaslerApp:
         self.save_start_time = None
         self.daq_process = None
         self.save_dir = None
-        self.output_data_filename = None
+        self.output_data_filename = OUTPUT_FILENAME_DATA
 
         # Display update loop
         self.display_interval_ms = 100  # 100 ms default refresh
@@ -329,6 +337,7 @@ class BaslerApp:
             self.grab_thread = threading.Thread(target=self.camera_grab_loop, daemon=True)
             self.grab_thread.start()
             disable_trigger_output(self.camera)
+
             self.info_var.set("Status: Camera running")
             print("[INFO] Camera started and grabbing in background.")
         except Exception as e:
@@ -407,6 +416,7 @@ class BaslerApp:
                         if self.frames_captured >= NUM_IMAGES:
                             # mark saving as finished; saver/watcher will handle DAQ termination and rename
                             self.saving_active = False
+                            disable_trigger_output(self.camera)
                             print("[INFO] Reached target number of frames for save sequence.")
                 # release
             grabResult.Release()
@@ -495,6 +505,7 @@ class BaslerApp:
         self.stop_event = threading.Event()
         self.frames_captured = 0
         self.saving_active = True
+        enable_trigger_output(self.camera)
         self.save_start_time = time.time()
         
         # start saver and watchdog threads
@@ -502,7 +513,7 @@ class BaslerApp:
         t_watchdog = threading.Thread(target=self.watchdog_thread, daemon=True)
         self.save_threads = [t_saver, t_watchdog]
         
-        enable_trigger_output(self.camera)
+       
         t_saver.start()
         t_watchdog.start()
         
@@ -560,7 +571,7 @@ class BaslerApp:
             print(f"[INFO] Saver thread finishing: saved {saved_count} files.")
         finally:
             
-            time.sleep(2)
+            time.sleep(1)
             
             try:
                 # press ESC key to stop DAQ app gracefully 
@@ -577,13 +588,7 @@ class BaslerApp:
                     except Exception as e:
                         print(f"[WARN] Could not terminate DAQ process: {e}")
                 # rename output file if exists (oldname "output_1.dat")
-                oldname = "output_1.dat"
-                if os.path.exists(oldname):
-                    try:
-                        os.rename(oldname, self.output_data_filename)
-                        print(f"[INFO] Renamed DAQ output {oldname} -> {self.output_data_filename}")
-                    except Exception as e:
-                        print(f"[WARN] Could not rename DAQ output file: {e}")
+               
             except Exception as e:
                 print(f"[WARN] Cleaner in saver thread encountered error: {e}")
 
@@ -592,6 +597,17 @@ class BaslerApp:
             self.saving_active = False
             self.info_var.set("Status: Save complete")
             print("[INFO] Saver thread exited.")
+            
+            time.sleep(2)
+            
+            oldname = "output_1.dat"
+            if os.path.exists(oldname):
+                try:
+                    os.rename(oldname, self.output_data_filename)
+                    print(f"[INFO] Renamed DAQ output {oldname} -> {self.output_data_filename}")
+                except Exception as e:
+                    print(f"[WARN] Could not rename DAQ output file: {e}")
+                    
 
     def watchdog_thread(self):
         """Periodic reporting of queue usage and live FPS computed from frames captured count."""
