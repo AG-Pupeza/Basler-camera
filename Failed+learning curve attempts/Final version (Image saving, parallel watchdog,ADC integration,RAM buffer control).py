@@ -126,6 +126,7 @@ fps_lock = threading.Lock()
 last_block_id = None
 start_time = time.time()
 frames_captured = 0
+dropped_frames = 0
 
 # ========== THREAD 1: Saver Thread ==========
 # def saver_thread():
@@ -266,23 +267,38 @@ try:
     camera.StartGrabbing(pylon.GrabStrategy_OneByOne)
 
     # ===== CAMERA RECORDING LOOP =====
+    # Important: copy image data out of SDK buffer before releasing the grabResult
+    # and avoid blocking indefinitely when the queue is full. If the queue is full
+    # we drop the frame to avoid growing memory usage.
     while camera.IsGrabbing() and frames_captured < NUM_IMAGES:
         grabResult = camera.RetrieveResult(5000, pylon.TimeoutHandling_ThrowException)
-        if grabResult.GrabSucceeded():
-            frame_id = grabResult.BlockID
-            if last_block_id is not None and frame_id != last_block_id + 1:
-                print(f"[WARNING] Dropped frame between {last_block_id} and {frame_id}")
-            last_block_id = frame_id
+        try:
+            if grabResult.GrabSucceeded():
+                frame_id = grabResult.BlockID
+                if last_block_id is not None and frame_id != last_block_id + 1:
+                    print(f"[WARNING] Dropped frame between {last_block_id} and {frame_id}")
+                last_block_id = frame_id
 
-            img = converter.Convert(grabResult).GetArray()
+                # Convert and copy image data immediately to detach from SDK buffer
+                img = converter.Convert(grabResult).GetArray().copy()
 
-            # Put in queue (blocking, ensures no frame lost)
-            frame_queue.put((frames_captured, img, frame_id))
-            with fps_lock:
-                frame_counter += 1
-            frames_captured += 1
-
-        grabResult.Release()
+                # Try to enqueue with short timeout. If the queue is full we drop the frame
+                # and increment dropped_frames to avoid unbounded memory growth.
+                try:
+                    frame_queue.put((frames_captured, img, frame_id), timeout=0.2)
+                    with fps_lock:
+                        frame_counter += 1
+                    frames_captured += 1
+                except queue.Full:
+                    dropped_frames += 1
+                    if SHOW_WARNINGS:
+                        print(f"[WARNING] Frame queue full. Dropping frame {frame_id}. Dropped so far: {dropped_frames}")
+        finally:
+            # Always release the grabResult to return SDK-managed buffers
+            try:
+                grabResult.Release()
+            except Exception:
+                pass
     
     camera.StopGrabbing()
     time.sleep(1)

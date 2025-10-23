@@ -31,6 +31,34 @@ with queue size = 50000
 
    after 200 seconds FPS reduced to 600. Ram usage at 32 gbs. DAQ data only got transferred after python code was quitted.
    Seems like DAQ data is the culprit for filling up ram too fast. 10.2 GB of data file saved., camera data 180 gbs
+   
+found out DAQ was not the culprit. Camera was. solution below
 
 
+[Info] 23 oct 2025
 
+Problem - RAM usage piling up even though saving in npy is faster than camera streaming images.
+Reason - camera is thinking that new images will show up soon so it is allocating more RAM space in advance to be safe.
+Solution - While calling camera.converter.Convert(grabResult).GetArray() to read the image, instead immediately make a copy of it and use the copy of image for further process.
+           Use camera.converter.Convert(grabResult).GetArray().copy() to get image
+		   By using a copy instead, camera is not expecting new images anytime soon and not allocating extra memory in advance.
+			As long as saving speed is faster than grabbing image things should work fine.
+			Use saving as npy instead of png, tiff etc. converting image takes time. convert images in post processing.
+
+current status - 
+1. AARYA CODE IMAGE SAVING.py works fine somehow camera is not confused with allocating more RAM , Reason - unknown, saves images for n seconds
+2. CAMERA IMAGE SAVING.py also works fine . again camera is not confused to allocate more RAM, saves n images.
+3. CAMERA IMAGE SAVING + ADC TRIGGER SAVING.py also works fine . again camera is not confused to allocate more RAM, saves n images + saves ADC data with give parameters.
+4. CameraLIVE APP v2.py RAM usage solution implemented in it. only worked after implementing the solution above. usage - shows live camera images every few ms (adjustable). option to save images with ADC data simultaniously.
+   trigger timing issue was resolved.
+  
+
+[TO DO] 23 oct 2025
+
+1. switch to n seconds saving instead of n images saving.
+2. give more control - saving folder, num images, FPS, exposure time, image dimention, saving format, filename, data file name,
+3. blue background looks bad. better color?
+4. 
+
+
+ 

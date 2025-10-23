@@ -4,12 +4,12 @@ import cv2
 import numpy as np
 from pypylon import pylon
 import gc
-import psutil, os
+
 
 
 # ================= USER CONFIG =================
-NUM_IMAGES = 210000             # total images to capture
-QUEUE_MAXSIZE = 50000           # RAM buffer (frames)
+NUM_IMAGES = 312000            # total images to capture
+QUEUE_MAXSIZE = 300000           # RAM buffer (frames)
 WATCHDOG_INTERVAL = 2.0       # seconds
 EXPOSURE_TIME = 60              # Exposure time (µs)
 PIXEL_FORMAT = "Mono8"        # or "Mono12", "BayerRG8", etc.
@@ -80,8 +80,6 @@ except Exception:
     print("[WARNING] Could not configure Line3 trigger output.")
 
 
-
-camera.MaxNumBuffer = 99999
 # camera.GevStreamChannelSelector.SetValue("StreamChannel0")
 # camera.GevStreamChannelMode.SetValue("Auto")
 
@@ -165,7 +163,7 @@ frames_captured = 0
 def saver_thread():
    while not stop_event.is_set() or not frame_queue.empty():
        try:
-           idx, frame, frame_id = frame_queue.get(timeout=0.1)
+           idx, frame = frame_queue.get(timeout=0.1)
        except queue.Empty:
            continue
 
@@ -218,15 +216,11 @@ try:
     while camera.IsGrabbing() and frames_captured < NUM_IMAGES:
         grabResult = camera.RetrieveResult(5000, pylon.TimeoutHandling_ThrowException)
         if grabResult.GrabSucceeded():
-            frame_id = grabResult.BlockID
-            if last_block_id is not None and frame_id != last_block_id + 1:
-                print(f"[WARNING] Dropped frame between {last_block_id} and {frame_id}")
-            last_block_id = frame_id
 
             img = converter.Convert(grabResult).GetArray()
 
             # Put in queue (blocking, ensures no frame lost)
-            frame_queue.put((frames_captured, img, frame_id))
+            frame_queue.put((frames_captured, img))
             with fps_lock:
                 frame_counter += 1
             frames_captured += 1
