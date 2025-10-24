@@ -9,7 +9,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.signal import find_peaks
 
-data_path = "E:\\lakshya codes\\DAQ trial\\data 2sec delay_2.dat"
+data_path = "E:\\lakshya codes\\DAQ trial\\Trigger data_10000_96 sec_2.dat"
+
+%matplotlib qt
 
 # import h5py
 
